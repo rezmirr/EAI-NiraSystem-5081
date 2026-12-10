@@ -31,6 +31,7 @@
 #include "mpu6050.h"
 #include "math.h"
 #include "preprocessing.h"
+#include <stdio.h>
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -65,6 +66,9 @@ uint32_t imu_err_cnt = 0;
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
 static void IMU_Service(void);
+#ifdef MAKE_DATASET
+	void Dataset_Service(void);
+#endif
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
@@ -112,6 +116,12 @@ int main(void)
 		uart_printf("Mode: IMU_DEBUG\r\n");
 	#endif
 	
+	#ifdef MAKE_DATASET
+		uart_printf("Mode: MAKE_DATASET\r\n");
+	#else
+		uart_printf("Mode: INFERENCE\r\n");
+	#endif
+	
 	while(MPU6050_Init(&hi2c1, &who) != HAL_OK){
 		uart_printf("MPU not found\r\n");
 		HAL_Delay(500);
@@ -125,6 +135,10 @@ int main(void)
 	uart_printf("gyro_bias bias [dps]: %.3f %.3f %.3f\r\n", gyro_bias[0], gyro_bias[1], gyro_bias[2]);
 	
 	imu_served = imu_tick;
+	PP_Reset();
+	uart_printf("Sampling started @ %u Hz, window %u, hop %u\r\n", 
+							(unsigned)IMU_SAMPLE_RATE_HZ, (unsigned)DATA_WINDOW, (unsigned)WINDOW_HOP
+	);
 	HAL_TIM_Base_Start_IT(&htim14);
   /* USER CODE END 2 */
 
@@ -136,6 +150,10 @@ int main(void)
 
     /* USER CODE BEGIN 3 */
 		IMU_Service();
+		
+		#ifdef MAKE_DATASET
+			Dataset_Service();
+		#endif
   }
   /* USER CODE END 3 */
 }
@@ -227,6 +245,28 @@ static void IMU_Service(void){
 	#endif
 }
 
+#ifdef MAKE_DATASET
+/*
+	START, <window_id>, <f0>, <f1>, <f2>, <f3>, <f4>, <f5>, <f6>, <f7>, <f8>, <f9>, <f10>, <f11>, <f12>, <f13>\r\n
+*/
+	void Dataset_Service(void){
+		static float feat[FEATURE_LEN];
+		static char  frame[UART_TX_BUF_LEN];
+		int n, i;
+
+		if (!PP_GetWindowFeatures(feat)) return;
+
+		n = snprintf(frame, sizeof(frame), "START,%lu", (unsigned long)PP_GetWindowId());
+		for (i = 0; i < (int)FEATURE_LEN; i++)
+		{
+			if (n > (int)sizeof(frame) - 20) break;          /* never overflow */
+			n += snprintf(frame + n, sizeof(frame) - n, ",%.5f", feat[i]);
+		}
+		n += snprintf(frame + n, sizeof(frame) - n, "\r\n");
+
+		uart_write((const uint8_t *)frame, (uint16_t)n);
+	}
+#endif
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim){
 	if(htim->Instance == TIM14) imu_tick++;
 }

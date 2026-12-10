@@ -43,3 +43,4 @@ har_project\main.o: ../Core/Inc/uart_io.h
 har_project\main.o: ../Core/Inc/mpu6050.h
 har_project\main.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\math.h
 har_project\main.o: ../Core/Inc/preprocessing.h
+har_project\main.o: C:\Keil_v5\ARM\ARMCC\Bin\..\include\stdio.h
